@@ -62,6 +62,8 @@ flowchart LR
 | **AWS Elastic Beanstalk** (Docker) | Ejecuta el backend Django en una instancia `t3.micro`, sin balanceador. |
 | **AWS Amplify** | Publica la web y reenvía `/api/*` al backend. |
 | **Amazon CloudFront** | Da HTTPS delante del backend, porque Amplify solo reenvía a destinos HTTPS. |
+| **AWS Lambda + Amazon EventBridge Scheduler** | Cada día a las 06:00 (hora de Bolivia) una Lambda invoca el endpoint de SageMaker con las variables del día y guarda el pronóstico en S3. |
+| **Amazon Polly** | Lee en voz alta la recomendación (botón "Escuchar"), voz Lupe en español, para quien lee poco o está en el campo. |
 | **Amazon S3** | Dataset de entrenamiento, código y modelos. |
 | **AWS Systems Manager (SSM)** | Guarda las claves; no hay secretos en el código. |
 | **AWS IAM, Budgets, EC2** | Roles de mínimo permiso, alerta de gasto y cómputo de Beanstalk. |
@@ -77,14 +79,15 @@ Todo está dimensionado para los créditos gratuitos: `t3.micro`, `db.t4g.micro`
 | 05 | Copiloto con Bedrock | ✅ (con respaldo, ver límites) |
 | 06 | Replay de septiembre 2024 | ✅ |
 | 07 | Entrenar y desplegar el modelo | ✅ |
-| 03 | Pronóstico diario automático (Step Functions) | 🔜 |
-| 08–13 | SMS, alertas, ranking de brigadas, humo, audio, administración | 🔜 |
+| 12 | Audio de la recomendación con Amazon Polly (botón "Escuchar") | ✅ |
+| 03 | Pronóstico diario: Lambda + EventBridge llaman al endpoint de SageMaker y guardan en S3 | 🟡 parcial (la web aún no lo lee ni descarga datos nuevos) |
+| 08–11, 13 | SMS, alertas, ranking de brigadas, humo, administración | 🔜 |
 
 ## Límites actuales (con honestidad)
-- **Datos de septiembre 2024 cargados una sola vez.** El pronóstico diario automático (EventBridge → Step Functions → Lambdas) está diseñado pero no implementado.
+- **Datos de septiembre 2024.** El pronóstico diario (EventBridge → Lambda → SageMaker → S3) corre, pero con variables ya preparadas de septiembre 2024: no descarga focos ni clima nuevos, y la web todavía lee los datos guardados en la base y no el resultado de la Lambda.
 - **El modelo se entrenó con un SageMaker Processing job** y no con un Training Job, porque la cuota de entrenamiento de una cuenta nueva es 0 (solicitud de aumento en curso).
 - **Cuota de Bedrock:** en cuentas nuevas Bedrock limita los tokens por día. Cuando se agota, el copiloto responde con la recomendación guardada del día (`origen: "respaldo"`) en lugar de texto generado.
-- El endpoint de SageMaker está desplegado y probado, pero la web lee las predicciones ya guardadas en la base de datos.
+- La importación del pronóstico de S3 a la base (`POST /internal/import`) no está construida.
 
 ## Tecnologías
 **Modelo:** Python, XGBoost, SHAP, pandas · **Backend:** Django 5, Django REST Framework, GeoDjango, gunicorn · **Base de datos:** PostgreSQL 16 + PostGIS · **Frontend:** Angular 21 (standalone, signals), MapLibre GL JS, Angular Material, PWA · **Datos:** NASA FIRMS (VIIRS), Open-Meteo, límites municipales de HDX.
@@ -127,7 +130,8 @@ cd frontend && npm run lint && npm test && npm run build                        
 Los scripts de [pipeline/](pipeline/) crean la infraestructura con el perfil de AWS configurado. Cada uno muestra primero el plan y solo crea recursos con `--confirmar`. El detalle de cada recurso y cómo borrarlo está en [docs/aws-recursos.md](docs/aws-recursos.md), y las decisiones técnicas en [docs/decisiones.md](docs/decisiones.md).
 
 ## Equipo
-_Agregar aquí los nombres de las personas que participaron activamente._
+- Luis Fernando Blanco Bautista
+- Brayan Rojas Irusta
 
 ## Fuentes de datos
 - Focos de calor: NASA FIRMS (VIIRS NOAA-20).

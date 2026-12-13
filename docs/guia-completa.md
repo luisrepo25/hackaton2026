@@ -41,6 +41,8 @@ Usuario ──https──> AWS Amplify (frontend Angular)
 - **RDS** guarda municipios, predicciones, recomendaciones, clima y los focos de septiembre 2024. No tiene acceso público.
 - **SageMaker** tiene el endpoint serverless `alerta-chaqueo-riesgo` con los modelos entrenados.
 - **Bedrock** (Amazon Nova Lite con Guardrails) genera las respuestas del copiloto.
+- **Lambda + EventBridge Scheduler** ejecutan todos los días a las 06:00 (La Paz) `alerta-chaqueo-pronostico`: lee `entradas/AAAA-MM-DD.json` de S3, invoca el endpoint de SageMaker y guarda `pronosticos/AAAA-MM-DD.json`.
+- **Amazon Polly** convierte la recomendación en audio (voz Lupe, es-US, neural). El backend lo pide a Polly y lo guarda en caché una hora; el permiso está en el rol de la instancia de Beanstalk.
 
 ### Direcciones
 | Qué | Dirección |
@@ -93,12 +95,13 @@ Usuario ──https──> AWS Amplify (frontend Angular)
 | --- | --- | --- |
 | 01 | Mapa de riesgo | Hecho |
 | 02 | Detalle y recomendación | Hecho |
-| 03 | Pronóstico diario automático | **No hecho** (hoy los datos son los de septiembre 2024, cargados una vez) |
+| 03 | Pronóstico diario automático | **Parcial**: Lambda + EventBridge invocan SageMaker y guardan en S3, con variables de septiembre 2024. No descarga datos nuevos ni se importa a la base |
 | 04 | Recomendaciones por perfil | Hecho (plantillas) |
 | 05 | Copiloto | Hecho, pero con la respuesta de respaldo mientras Bedrock esté sin cuota |
 | 06 | Replay septiembre 2024 | Hecho |
 | 07 | Entrenar y desplegar el modelo | Hecho con Processing job |
-| 08–13 | SMS, alertas, ranking, humo, audio Polly, administración | No hechos |
+| 12 | Audio con Amazon Polly (botón "Escuchar") | Hecho |
+| 08–11, 13 | SMS, alertas, ranking, humo, administración | No hechos |
 
 ## 7. Problemas conocidos (decirlos con honestidad en la presentación)
 - **El modelo se entrenó con un Processing job, no con un Training Job**, porque la cuota de entrenamiento de la cuenta nueva es 0. Sigue siendo SageMaker.

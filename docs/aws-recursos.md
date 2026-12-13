@@ -69,3 +69,9 @@ Para borrar al terminar: terminar el entorno y la app de Beanstalk, borrar la RD
 | URL backend | http://alerta-chaqueo-api.eba-wfptphre.us-east-1.elasticbeanstalk.com | |
 | SageMaker | Processing job `alerta-chaqueo-proc-20261212-233035`; modelo/config `alerta-chaqueo-riesgo-20261212-233035`; endpoint `alerta-chaqueo-riesgo` | |
 Borrar también: la distribución de CloudFront (primero deshabilitarla) y la app de Amplify.
+| Polly | voz `Lupe` (es-US, neural) | Sin recursos que borrar. Lo invoca el backend con el rol de Beanstalk (`polly:SynthesizeSpeech`). `GET /api/municipios/{id}/audio` |
+| Lambda | `alerta-chaqueo-pronostico` (Python 3.12, 256 MB) | código en `pipeline/lambda_pronostico/handler.py` |
+| EventBridge Scheduler | `alerta-chaqueo-diario` | cron(0 6 * * ? *) America/La_Paz |
+| IAM | `alerta-chaqueo-lambda-rol`, `alerta-chaqueo-scheduler-rol` | |
+| S3 | `entradas/` (30 archivos) y `pronosticos/` | variables de entrada y resultados del pronóstico |
+Borrar también: el programa del Scheduler, la Lambda, sus dos roles y los prefijos `entradas/` y `pronosticos/`.

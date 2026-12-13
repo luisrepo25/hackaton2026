@@ -61,7 +61,7 @@ Usuario ──https──> AWS Amplify (frontend Angular)
 | `data/` | Datos pesados (FIRMS, límites, clima, dataset). **No se sube a git.** `data/README.md` explica cada carpeta |
 | `data/despliegue/` | `demo.sql.gz` (volcado de la base para la nube) y `backend.zip` (paquete de Beanstalk). No se sube a git |
 | `ml/preparar_dataset.py` | Arma la tabla de entrenamiento |
-| `ml/entrenar_local.py` | Entrena los dos modelos en tu PC y los compara con reglas simples |
+| `ml/entrenar_local.py` | Entrena los dos modelos en local y los compara con reglas simples |
 | `ml/inferencia.py` | Calcula predicciones y factores SHAP |
 | `ml/resultados.md` | Métricas finales |
 | `ml/sagemaker/train.py`, `inference.py` | Código que corre dentro de SageMaker |
@@ -69,23 +69,23 @@ Usuario ──https──> AWS Amplify (frontend Angular)
 | `ml/sagemaker/probar.py` | Compara el endpoint en la nube contra el cálculo local |
 | `backend/` | Django + DRF. `apps/riesgo` (mapa y detalle), `apps/territorio` (municipios y focos), `apps/copiloto` (chat), `apps/alertas` (modelos de SMS, sin lógica aún) |
 | `backend/Dockerfile` y `Dockerfile.prod`, `entrypoint.sh` | Imagen local y de producción. El arranque carga los datos en RDS la primera vez |
-| `backend/tests/` | 30 tests (mapa, focos, copiloto) |
+| `backend/tests/` | 40 pruebas (mapa, focos, copiloto, audio, pronóstico diario) |
 | `frontend/` | Angular 21: mapa (`features/mapa`), detalle (`features/municipio`), copiloto (`features/copiloto`), perfil, leyenda |
 | `pipeline/crear_rds.py` | Crea grupos de seguridad y la base RDS |
 | `pipeline/crear_beanstalk.py` | Crea roles de IAM y el entorno de Beanstalk |
 | `pipeline/crear_cloudfront.py` | Crea la distribución de CloudFront |
 | `pipeline/desplegar_amplify.py` | Publica el frontend en Amplify |
-| `pipeline/empaquetar_backend.py` | Arma `backend.zip` |
+| `pipeline/empaquetar_backend.py`, `actualizar_backend.py` | Arman `backend.zip` y publican una versión nueva en Beanstalk |
+| `pipeline/crear_pronostico.py`, `lambda_pronostico/` | Lambda, roles y EventBridge del pronóstico diario |
 | `docs/aws-recursos.md` | Lista de todo lo creado en AWS y cómo borrarlo |
 | `docs/decisiones.md` | Decisiones técnicas y su razón |
-| `docs/traspaso.md` | Notas para pasar el trabajo a otro agente |
 | `docs/guia-completa.md` | Este documento |
 
 ## 5. Qué se hizo, en orden
 1. **Revisión y base:** se ordenó el monorepo, se creó Docker con PostgreSQL+PostGIS local (puerto 5434), y se cargaron los 56 municipios de Santa Cruz y 1,77 millones de focos de calor.
 2. **Datos y modelo:** clima de Open-Meteo, dataset, dos modelos XGBoost, comparación contra reglas simples, explicaciones SHAP.
 3. **Backend (CU-01, CU-02):** API del mapa y del detalle, compresión gzip (el mapa baja de 126 kB a 31 kB), predicciones de septiembre 2024 cargadas.
-4. **SageMaker (CU-07):** el entrenamiento normal (Training Job) quedó bloqueado porque la cuenta nueva tiene cuota 0. Se pidió un aumento (caso de soporte 179711749000371, sin resolver). Como alternativa se usó un **Processing job** (`alerta-chaqueo-proc-20261212-233035`, ml.t3.large, unos 2 minutos) con el mismo código, y se actualizó el endpoint serverless con ese modelo. La prueba da el mismo nivel de riesgo que el cálculo local, con diferencias de probabilidad de 0,01 a 0,02.
+4. **SageMaker (CU-07):** el entrenamiento normal (Training Job) quedó bloqueado porque la cuenta nueva tiene cuota 0. Pedimos un aumento y AWS lo rechazó por ser una cuenta nueva. Como alternativa usamos un **Processing job** (`alerta-chaqueo-proc-20261212-233035`, ml.t3.large, unos 2 minutos) con el mismo código, y se actualizó el endpoint serverless con ese modelo. La prueba da el mismo nivel de riesgo que el cálculo local, con diferencias de probabilidad de 0,01 a 0,02.
 5. **Frontend (CU-01, CU-02, CU-06):** mapa MapLibre sobre OpenStreetMap, panel de detalle, selector de perfil, replay de septiembre 2024, capa de focos, copiloto.
 6. **Backend (CU-05, CU-06):** `/api/focos` y `/api/copiloto` (streaming).
 7. **Despliegue:** RDS, Beanstalk, CloudFront y Amplify. Se corrigió un error de importación de MapLibre que dejaba el mapa en blanco en producción.
@@ -103,26 +103,23 @@ Usuario ──https──> AWS Amplify (frontend Angular)
 | 12 | Audio con Amazon Polly (botón "Escuchar") | Hecho |
 | 08–11, 13 | SMS, alertas, ranking, humo, administración | No hechos |
 
-## 7. Problemas conocidos (decirlos con honestidad en la presentación)
-- **El modelo se entrenó con un Processing job, no con un Training Job**, porque la cuota de entrenamiento de la cuenta nueva es 0. Sigue siendo SageMaker.
-- **Bedrock tiene la cuota diaria de tokens agotada** (`ThrottlingException`). El copiloto responde con la recomendación guardada (`origen: "respaldo"`). Para texto generado hay que pedir un aumento de cuota o esperar al reinicio.
-- **El endpoint de SageMaker no se usa en vivo en la web.** La web lee las predicciones ya guardadas en la base. El endpoint está desplegado y probado, pero el pronóstico diario que lo llamaría (CU-03) no existe aún.
-- **Los datos son de septiembre 2024**, no de hoy. Es a propósito (diciembre es lluvia).
-- **Los municipios coloreados no se confirmaron en una captura automática.** Tras corregir el mapa, recargar con Ctrl + Shift + R y verificar a mano.
-- **Sin commits ni repositorio en GitHub todavía.** Es un entregable obligatorio.
+## 7. Límites actuales
+- **Entrenamos con un Processing job de SageMaker y no con un Training Job**, porque la cuota de entrenamiento de una cuenta nueva es 0. Sigue siendo SageMaker.
+- **El copiloto usa Bedrock con un límite:** una cuenta nueva tiene la cuota diaria de tokens muy baja. Cuando se agota, el copiloto responde con la recomendación guardada (`origen: "respaldo"`) y nunca se queda sin respuesta.
+- **El mapa lee las predicciones guardadas en la base.** El endpoint de SageMaker lo invoca cada día la Lambda del pronóstico (CU-03), pero ese resultado todavía no se importa a la base.
+- **Los datos son de septiembre 2024**, a propósito: en diciembre es época de lluvias y el mapa real sale casi todo en "bajo".
 
-## 8. Qué falta para entregar (en orden)
-1. Verificar el mapa a mano (Ctrl + Shift + R) y probar el flujo completo: mapa → "Ver septiembre 2024" → tocar San Ignacio → cambiar de perfil → preguntar al copiloto.
-2. **README** del repositorio con diagrama de arquitectura.
-3. **Repositorio público en GitHub** (hacer commit; no incluir `data/`, `.env` ni claves).
-4. **Video de 5 minutos como máximo** (si pasa, descalifican). Guion sugerido: 0:00 problema, 0:30 arquitectura, 1:30 demo del mapa y replay, 3:00 copiloto, 4:00 servicios AWS usados y cierre.
-5. Pedir aumento de cuota de Bedrock y, si hay tiempo, la de entrenamiento de SageMaker.
+## 8. Próximos pasos
+1. Descargar focos y clima nuevos cada mañana e importar el pronóstico de S3 a la base, para que el mapa muestre el día real.
+2. Ranking de municipios para brigadas (CU-10).
+3. Suscripción y alertas por SMS y correo (CU-08 y CU-09).
+4. Generación en vivo con Bedrock en cuanto se amplíe la cuota, y entrenamiento con Training Job.
 
 ## 9. Costos y cómo borrar todo
-Todo usa los créditos gratuitos. Hay un Budget `alerta-chaqueo-10usd` con alerta. Lo que genera costo continuo es la base RDS, la instancia de Beanstalk y CloudFront. **Al terminar la hackathon, borra:**
+Todo usa los créditos gratuitos. Hay un Budget `alerta-chaqueo-10usd` con alerta. Lo que genera costo continuo es la base RDS, la instancia de Beanstalk y CloudFront. **Al terminar la hackathon, borramos:**
 1. Entorno y aplicación de Beanstalk.
 2. Base RDS `alerta-chaqueo-bd` (sin snapshot final).
-3. Distribución de CloudFront (primero deshabilítala).
+3. Distribución de CloudFront (primero se deshabilita).
 4. App de Amplify.
 5. Endpoint `alerta-chaqueo-riesgo` de SageMaker (serverless, sin costo cuando está inactivo, pero conviene borrarlo).
 6. Grupos de seguridad, grupo de subredes, parámetros SSM `/alerta-chaqueo/*` y los roles de IAM de Beanstalk.

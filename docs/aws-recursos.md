@@ -1,77 +1,50 @@
 # Recursos de AWS
 
-Cuenta `677265516068`, región `us-east-1`, perfil de CLI/boto3 `alerta`. Sin claves en el repo.
-Los topes de gasto (una instancia de entrenamiento, endpoint serverless, sin GPU ni endpoints en tiempo real)
-están fijos en `ml/sagemaker/lanzar.py`.
+Región `us-east-1`. Todo se crea con scripts de [pipeline/](../pipeline) y [ml/sagemaker/](../ml/sagemaker), que primero muestran el plan y solo crean con `--confirmar`. No hay claves en el repositorio: las credenciales van por perfil de AWS y los secretos en SSM.
 
-## Ya existían (no los creó el proyecto desde código)
-| Recurso | Nombre |
-|---|---|
-| Bucket S3 | `alerta-chaqueo-677265516068` (prefijos `dataset/`, `diario/`, `modelos/`, `raw/clima/`, `raw/firms/historico/`) |
-| Rol IAM de SageMaker | `arn:aws:iam::677265516068:role/AlertaChaqueoSageMakerRole` |
+Los topes de gasto (una instancia de entrenamiento, endpoint serverless, sin GPU ni endpoints en tiempo real) están fijos en `ml/sagemaker/lanzar.py`.
 
-## Creados por el proyecto (2026-12-12)
-| Recurso | Nombre / ruta | Detalle |
-|---|---|---|
-| Objeto S3 | `s3://alerta-chaqueo-677265516068/dataset/dataset.parquet` | 502.386 bytes, 40.880 filas |
-| Objeto S3 | `s3://.../codigo/alerta-chaqueo-train-20261212-231149/sourcedir.tar.gz` | 1.647 bytes. Sobró de un intento de entrenamiento que AWS rechazó por cuota; sin uso. |
-| Objeto S3 | `s3://.../codigo/alerta-chaqueo-proc-20261212-233035/train.py` | 3.136 bytes. Script ejecutado por el Processing job. |
-| Objeto S3 | `s3://.../modelos/local-20261212-231811/model.tar.gz` | 232.887 bytes. `propagacion.json`, `inicio.json` y `meta.json` entrenados **fuera de SageMaker** (contenedor Docker local con xgboost 1.7.6); primer respaldo del endpoint. |
-| Objeto S3 | `s3://.../modelos/despliegue-20261212-231811/model.tar.gz` | 234.945 bytes. Paquete del primer despliegue (local). |
-| Processing job | `alerta-chaqueo-proc-20261212-233035` | `ml.t3.large` x1 (`sagemaker-xgboost:1.7-1`), `Completed` (~2 min). |
-| Objeto S3 | `s3://.../modelos/alerta-chaqueo-proc-20261212-233035/salida/` | `inicio.json` (394.189 B), `propagacion.json` (495.157 B) y `meta.json` (763 B) generados por el Processing job. |
-| Objeto S3 | `s3://.../modelos/alerta-chaqueo-proc-20261212-233035/model.tar.gz` | 232.660 bytes. Artefacto empaquetado desde la salida del Processing job. |
-| Objeto S3 | `s3://.../modelos/despliegue-20261212-233035/model.tar.gz` | 234.670 bytes. Lo mismo más `code/inference.py`; es lo que lee actualmente el endpoint. |
-| Modelo SageMaker | `alerta-chaqueo-riesgo-20261212-233035` | Imagen `sagemaker-xgboost:1.7-1`, script `inference.py` (reemplazó a `...-231811`). |
-| Configuración de endpoint | `alerta-chaqueo-riesgo-20261212-233035` | Serverless: 2048 MB, concurrencia máxima 1, sin instancias (reemplazó a `...-231811`). |
-| **Endpoint** | **`alerta-chaqueo-riesgo`** | **Serverless, estado `InService`.** Un solo endpoint con los dos modelos (propagación e inicio), actualizado con `alerta-chaqueo-riesgo-20261212-233035`. |
-| Solicitud de cuota | `c20061464235420485ff9a0add940b3cpZ5XPldW` | Ver «Cuota de entrenamiento». |
+## Modelo (SageMaker y S3)
+| Recurso | Nombre | Detalle |
+| --- | --- | --- |
+| Bucket S3 | `alerta-chaqueo-*` | Prefijos `dataset/`, `codigo/`, `modelos/`, `entradas/`, `pronosticos/` |
+| Dataset | `dataset/dataset.parquet` | 40.880 filas (56 municipios × 730 días) |
+| Processing job | `alerta-chaqueo-proc-20261212-233035` | `ml.t3.large` ×1, imagen `sagemaker-xgboost:1.7-1`, completado en unos 2 minutos. Entrena los dos modelos (propagación e inicio) |
+| Modelo | `alerta-chaqueo-riesgo-20261212-233035` | Script `inference.py` |
+| Configuración de endpoint | `alerta-chaqueo-riesgo-20261212-233035` | Serverless: 2048 MB, concurrencia máxima 1, sin instancias |
+| **Endpoint** | **`alerta-chaqueo-riesgo`** | **Serverless, `InService`.** Un solo endpoint con los dos modelos |
 
-No hay training jobs: `list_training_jobs` devuelve vacío. El entrenamiento en la nube se realizó mediante SageMaker Processing (`alerta-chaqueo-proc-20261212-233035`).
+**Entrenamiento con Processing job.** `CreateTrainingJob` devuelve `ResourceLimitExceeded` en una cuenta nueva: todas las cuotas de entrenamiento de SageMaker están en 0 y AWS rechazó el aumento por falta de historial de facturación. Por eso entrenamos con un Processing job, que usa el mismo código y la misma imagen de SageMaker. Si se aprueba la cuota, el entrenamiento normal se lanza con `ml/sagemaker/lanzar.py --fase entrenar`.
 
-## Cuota de entrenamiento (pendiente)
-`CreateTrainingJob` falló con `ResourceLimitExceeded`: la cuota «ml.m5.large for training job usage»
-(`L-611FA074`) es 0. Todas las cuotas de entrenamiento de SageMaker de la cuenta están en 0 (m5.large, m5.xlarge,
-c5.xlarge, m4.xlarge, t3.*; normales y spot), todas ajustables en Service Quotas. La cuota de endpoints serverless
-sí estaba disponible (5 endpoints, concurrencia total 10).
+**Prueba del endpoint.** `ml/sagemaker/probar.py` envía 3 filas del 14 de septiembre de 2024: el `tipo_riesgo` coincide en las tres y la probabilidad difiere entre 0,009 y 0,024 respecto del cálculo local, porque los modelos de la nube usan xgboost 1.7.6 y los locales 3.x.
 
-- Se pidió 1 instancia para `ml.m5.large`. Estado: `CASE_OPENED`, caso de soporte `179711749000371`.
-- La justificación («proyecto de hackathon, 1 instancia, jobs de entrenamiento cortos, menos de 15 minutos») hay que
-  pegarla a mano en el caso, desde el Support Center de la consola: la API de Service Quotas no tiene campo de
-  justificación y el plan de la cuenta no permite la API de Support.
-- Cuando se apruebe: `ml\.venv\Scripts\python ml\sagemaker\lanzar.py --fase entrenar --confirmar` y luego
-  `--fase desplegar --modelo-s3 <salida del job> --confirmar` para cambiar el modelo del endpoint.
-
-## Prueba del endpoint
-`ml/sagemaker/probar.py`, 3 filas del 14 de septiembre de 2024: coincide el `tipo_riesgo` en las tres; la
-probabilidad difiere entre 0,009 y 0,024 respecto a la inferencia local, porque los modelos de la nube se
-entrenaron con xgboost 1.7.6 y los locales con 3.x.
-
-## Cómo borrar todo lo que cree el proyecto
-`delete_endpoint('alerta-chaqueo-riesgo')`, `delete_endpoint_config` y `delete_model` con los nombres de arriba, y
-borrar los objetos S3 de la tabla. Un endpoint serverless no cobra si no recibe llamadas, pero conviene borrarlo
-al terminar la hackathon.
-
-## Despliegue (13/12/2026)
+## Backend, base de datos y web
 | Recurso | Nombre | Notas |
 | --- | --- | --- |
 | Grupos de seguridad | `alerta-chaqueo-web` (80 desde internet), `alerta-chaqueo-bd` (5432 solo desde el grupo web) | VPC por defecto |
 | Grupo de subredes | `alerta-chaqueo-subredes` | |
-| RDS | `alerta-chaqueo-bd` | PostgreSQL 16.16 db.t4g.micro, 20 GB, privada, sin protección de borrado |
-| SSM SecureString | `/alerta-chaqueo/db-password`, `/alerta-chaqueo/secret-key` | claves generadas al azar |
-| IAM | `aws-elasticbeanstalk-ec2-role` (+ perfil), `aws-elasticbeanstalk-service-role` | |
-| Beanstalk | app `alerta-chaqueo`, entorno `alerta-chaqueo-api` | Docker, SingleInstance, t3.micro |
-| Budget | `alerta-chaqueo-10usd` | ya existía |
+| RDS | `alerta-chaqueo-bd` | PostgreSQL 16.16 `db.t4g.micro`, 20 GB, privada, sin acceso público |
+| SSM SecureString | `/alerta-chaqueo/db-password`, `/alerta-chaqueo/secret-key` | Claves generadas al azar |
+| IAM | `aws-elasticbeanstalk-ec2-role` (con su perfil), `aws-elasticbeanstalk-service-role` | El rol de la instancia da acceso a Bedrock, Polly, SNS, SSM y S3 |
+| Beanstalk | app `alerta-chaqueo`, entorno `alerta-chaqueo-api` | Docker, una instancia `t3.micro`, sin balanceador |
+| CloudFront | `d1f1wijgwi4cct.cloudfront.net` | HTTPS delante de Beanstalk, sin caché. Amplify solo acepta destinos HTTPS |
+| Amplify | app `alerta-chaqueo`, rama `main` | https://main.dl2kbt21wcl6u.amplifyapp.com. Reenvía `/api/*` a CloudFront |
+| Budget | `alerta-chaqueo-10usd` | Alerta de gasto |
 
-Para borrar al terminar: terminar el entorno y la app de Beanstalk, borrar la RDS (sin snapshot final), los dos grupos de seguridad, el grupo de subredes, los parámetros SSM y los roles.
-| CloudFront | `EF1CRLJ60XGFD` (`d1f1wijgwi4cct.cloudfront.net`) | HTTPS delante de Beanstalk, sin caché, PriceClass_100. Necesario porque Amplify solo acepta destinos HTTPS |
-| Amplify | app `alerta-chaqueo`, rama `main`, https://main.dl2kbt21wcl6u.amplifyapp.com | Subida manual (`pipeline/desplegar_amplify.py`); `/api/*` → CloudFront |
-| URL backend | http://alerta-chaqueo-api.eba-wfptphre.us-east-1.elasticbeanstalk.com | |
-| SageMaker | Processing job `alerta-chaqueo-proc-20261212-233035`; modelo/config `alerta-chaqueo-riesgo-20261212-233035`; endpoint `alerta-chaqueo-riesgo` | |
-Borrar también: la distribución de CloudFront (primero deshabilitarla) y la app de Amplify.
-| Polly | voz `Lupe` (es-US, neural) | Sin recursos que borrar. Lo invoca el backend con el rol de Beanstalk (`polly:SynthesizeSpeech`). `GET /api/municipios/{id}/audio` |
-| Lambda | `alerta-chaqueo-pronostico` (Python 3.12, 256 MB) | código en `pipeline/lambda_pronostico/handler.py` |
-| EventBridge Scheduler | `alerta-chaqueo-diario` | cron(0 6 * * ? *) America/La_Paz |
-| IAM | `alerta-chaqueo-lambda-rol`, `alerta-chaqueo-scheduler-rol` | |
-| S3 | `entradas/` (30 archivos) y `pronosticos/` | variables de entrada y resultados del pronóstico |
-Borrar también: el programa del Scheduler, la Lambda, sus dos roles y los prefijos `entradas/` y `pronosticos/`.
+## Pronóstico diario y audio
+| Recurso | Nombre | Notas |
+| --- | --- | --- |
+| Lambda | `alerta-chaqueo-pronostico` | Python 3.12, 256 MB. Código en `pipeline/lambda_pronostico/handler.py` |
+| EventBridge Scheduler | `alerta-chaqueo-diario` | `cron(0 6 * * ? *)`, zona America/La_Paz |
+| IAM | `alerta-chaqueo-lambda-rol`, `alerta-chaqueo-scheduler-rol` | Mínimo permiso |
+| S3 | `entradas/` y `pronosticos/` | Variables de entrada y resultado del pronóstico |
+| Amazon Polly | Voz `Lupe` (es-US, neural) | Sin recursos que crear. El backend lo invoca con el rol de Beanstalk: `GET /api/municipios/{id}/audio` |
+
+## Cómo borrar todo al terminar la hackathon
+1. Entorno y aplicación de Beanstalk.
+2. Base RDS `alerta-chaqueo-bd` (sin snapshot final).
+3. Distribución de CloudFront (primero se deshabilita) y app de Amplify.
+4. Programación del Scheduler, Lambda y sus dos roles.
+5. Endpoint, configuración y modelos de SageMaker (el endpoint serverless no cobra sin llamadas, pero se borra igual).
+6. Grupos de seguridad, grupo de subredes, parámetros SSM y roles de IAM de Beanstalk.
+7. Objetos del bucket S3 creados por el proyecto.

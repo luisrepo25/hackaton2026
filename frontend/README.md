@@ -1,59 +1,22 @@
-# AlertaChaqueo
+# Frontend de Alerta Chaqueo
 
-This project was generated using [Angular CLI](https://github.com/angular/angular-cli) version 21.0.2.
+Aplicación web instalable (PWA) hecha con Angular 21, componentes standalone y signals. Muestra el mapa de riesgo por municipio, el detalle con la recomendación por perfil, el copiloto, el audio y el replay de septiembre 2024.
 
-## Development server
-
-To start a local development server, run:
-
+## Comandos
 ```bash
-ng serve
+npm ci               # instalar dependencias
+npm start            # servidor local en http://localhost:4200 (el proxy envía /api a http://localhost:8000)
+npm test             # pruebas unitarias (Vitest)
+npm run lint         # ESLint
+npm run build        # compilación de producción en dist/
 ```
 
-Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
-
-## Code scaffolding
-
-Angular CLI includes powerful code scaffolding tools. To generate a new component, run:
-
-```bash
-ng generate component component-name
+## Estructura
+```
+src/app/
+  core/       servicios HTTP tipados (api/) y tipos de la API (models/)
+  shared/     leyenda, selector de perfil, botón de audio, pronóstico diario
+  features/   mapa (CU-01, CU-06), municipio (CU-02), copiloto (CU-05)
 ```
 
-For a complete list of available schematics (such as `components`, `directives`, or `pipes`), run:
-
-```bash
-ng generate --help
-```
-
-## Building
-
-To build the project run:
-
-```bash
-ng build
-```
-
-This will compile your project and store the build artifacts in the `dist/` directory. By default, the production build optimizes your application for performance and speed.
-
-## Running unit tests
-
-To execute unit tests with the [Vitest](https://vitest.dev/) test runner, use the following command:
-
-```bash
-ng test
-```
-
-## Running end-to-end tests
-
-For end-to-end (e2e) testing, run:
-
-```bash
-ng e2e
-```
-
-Angular CLI does not come with an end-to-end testing framework by default. You can choose one that suits your needs.
-
-## Additional Resources
-
-For more information on using the Angular CLI, including detailed command references, visit the [Angular CLI Overview and Command Reference](https://angular.dev/tools/cli) page.
+La web llama siempre a `/api`. En producción, Amplify reenvía esa ruta al backend. Las reglas del equipo para este código están en [CLAUDE.md](CLAUDE.md).

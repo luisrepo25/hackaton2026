@@ -83,9 +83,9 @@ Todo está dimensionado para los créditos gratuitos: `t3.micro`, `db.t4g.micro`
 | 03 | Pronóstico diario: Lambda + EventBridge llaman al endpoint de SageMaker y guardan en S3 | 🟡 parcial (la web aún no lo lee ni descarga datos nuevos) |
 | 08–11, 13 | SMS, alertas, ranking de brigadas, humo, administración | 🔜 |
 
-## Límites actuales (con honestidad)
+## Límites actuales
 - **Datos de septiembre 2024.** El pronóstico diario (EventBridge → Lambda → SageMaker → S3) corre, pero con variables ya preparadas de septiembre 2024: no descarga focos ni clima nuevos, y la web todavía lee los datos guardados en la base y no el resultado de la Lambda.
-- **El modelo se entrenó con un SageMaker Processing job** y no con un Training Job, porque la cuota de entrenamiento de una cuenta nueva es 0 (solicitud de aumento en curso).
+- **El modelo se entrenó con un SageMaker Processing job** y no con un Training Job, porque la cuota de entrenamiento de una cuenta nueva es 0.
 - **Cuota de Bedrock:** en cuentas nuevas Bedrock limita los tokens por día. Cuando se agota, el copiloto responde con la recomendación guardada del día (`origen: "respaldo"`) en lugar de texto generado.
 - La importación del pronóstico de S3 a la base (`POST /internal/import`) no está construida.
 
@@ -103,7 +103,7 @@ docs/       Guía completa, decisiones técnicas y recursos de AWS
 data/       Datos pesados (no se versionan; ver data/README.md)
 ```
 
-## Cómo correrlo en tu computadora
+## Cómo correrlo en local
 Requisitos: Docker, Node.js 22+ y Python 3.12.
 
 ```bash
@@ -122,7 +122,7 @@ Los datos de septiembre 2024 deben estar cargados en la base local (ver [data/RE
 
 **Pruebas y calidad**
 ```bash
-docker compose --profile backend run --rm web sh -c "ruff check . && pytest -q"   # backend: 30 tests
+docker compose --profile backend run --rm web sh -c "ruff check . && pytest -q"   # backend: 40 pruebas
 cd frontend && npm run lint && npm test && npm run build                         # frontend
 ```
 

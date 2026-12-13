@@ -1,6 +1,6 @@
 # Decisiones
 
-Registro corto de decisiones que no están en los `CLAUDE.md`. Cada una dice qué se decidió y por qué.
+Registro corto de las decisiones técnicas del equipo. Cada una dice qué decidimos y por qué.
 
 ## API de riesgo (backend)
 
@@ -37,4 +37,4 @@ Las rutas chicas también bajan (`/api/municipios`: 3.279 a 893 bytes). Detrás 
 sigue siendo de Django, porque no hay balanceador ni CDN delante.
 
 ## Beanstalk con plataforma Docker y no Python (13/12/2026)
-CLAUDE.md decía "plataforma Python". GeoDjango necesita GDAL/GEOS/PROJ, que Amazon Linux 2023 no trae en sus repositorios, y el `.ebextensions` que lo improvisaba era frágil. Se usa la plataforma **Docker** de Beanstalk (una instancia t3.micro, sin balanceador) con `backend/Dockerfile.prod`, la misma base que ya usamos en local con GDAL. `backend/entrypoint.sh` carga esquema y datos de septiembre 2024 si la BD está vacía y luego arranca gunicorn. El paquete se arma con `pipeline/empaquetar_backend.py` (sale en `data/despliegue/`, ignorado por git).
+El plan inicial era la plataforma Python de Beanstalk. GeoDjango necesita GDAL/GEOS/PROJ, que Amazon Linux 2023 no trae en sus repositorios, y el `.ebextensions` que lo improvisaba era frágil. Se usa la plataforma **Docker** de Beanstalk (una instancia t3.micro, sin balanceador) con `backend/Dockerfile.prod`, la misma base que ya usamos en local con GDAL. `backend/entrypoint.sh` carga esquema y datos de septiembre 2024 si la BD está vacía y luego arranca gunicorn. El paquete se arma con `pipeline/empaquetar_backend.py` (sale en `data/despliegue/`, ignorado por git).

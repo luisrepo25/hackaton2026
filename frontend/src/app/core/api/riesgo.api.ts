@@ -9,6 +9,7 @@ import type {
   MapaRiesgoResponse,
   MunicipioResumen,
   PerfilCodigo,
+  PronosticoResumen,
 } from '../models/riesgo.model';
 
 @Injectable({ providedIn: 'root' })
@@ -42,6 +43,10 @@ export class RiesgoApiService {
       `${this.baseUrl}/municipios/${municipioId}/riesgo`,
       { params },
     );
+  }
+
+  obtenerPronosticoDiario(): Observable<PronosticoResumen> {
+    return this.http.get<PronosticoResumen>(`${this.baseUrl}/pronostico/ultimo`);
   }
 
   obtenerFocos(fecha: string): Observable<FocosResponse> {

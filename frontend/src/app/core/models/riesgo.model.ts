@@ -154,3 +154,12 @@ export interface ErrorApiPayload {
     mensaje: string;
   };
 }
+
+/** CU-03: resumen del último pronóstico diario (Lambda → SageMaker → S3). */
+export interface PronosticoResumen {
+  fecha_variables: string;
+  municipios: number;
+  con_probabilidad_alta: number;
+  endpoint: string;
+  generado_en: string;
+}

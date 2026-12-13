@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 import { formatearFechaCorta } from '../../core/config/fecha-bolivia';
 import type { DetalleMunicipioResponse, PerfilCodigo } from '../../core/models/riesgo.model';
 import { BadgeNivelComponent } from '../../shared/badge-nivel/badge-nivel';
+import { BotonAudioComponent } from '../../shared/boton-audio/boton-audio';
 import { CargandoComponent } from '../../shared/cargando/cargando';
 import { ErrorAvisoComponent } from '../../shared/error/error-aviso';
 import { SelectorPerfilComponent } from '../../shared/selector-perfil/selector-perfil';
@@ -11,6 +12,7 @@ import { CopilotoChatComponent } from '../copiloto/copiloto-chat';
   selector: 'app-detalle-municipio',
   imports: [
     BadgeNivelComponent,
+    BotonAudioComponent,
     CargandoComponent,
     ErrorAvisoComponent,
     SelectorPerfilComponent,
@@ -88,6 +90,11 @@ import { CopilotoChatComponent } from '../copiloto/copiloto-chat';
         </section>
 
         <section class="bloque recomendacion" aria-label="Recomendación">
+          <app-boton-audio
+            [municipioId]="d.municipio.id"
+            [fecha]="d.fecha_real"
+            [perfil]="perfil()"
+          />
           @if (d.recomendacion; as rec) {
             <h3>{{ rec.titular }}</h3>
             <ul class="acciones">

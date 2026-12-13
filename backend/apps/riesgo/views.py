@@ -1,7 +1,8 @@
+from django.http import HttpResponse
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
-from apps.riesgo import servicios
+from apps.riesgo import audio, pronostico, servicios
 from apps.riesgo.models import Perfil
 from apps.territorio.models import Municipio
 from common.errores import ErrorApi, parsear_fecha
@@ -70,3 +71,43 @@ def detalle_municipio(request, municipio_id):
             **detalle,
         }
     )
+
+
+@api_view(["GET"])
+def audio_municipio(request, municipio_id):
+    """CU-12: la recomendacion del perfil leida en voz alta (MP3 de Amazon Polly)."""
+    perfil_codigo = request.query_params.get("perfil", "productor")
+    if not Perfil.objects.filter(codigo=perfil_codigo).exists():
+        raise ErrorApi("perfil_invalido", "El perfil debe ser productor, ciudad u operador.")
+    municipio = Municipio.objects.filter(id=municipio_id, activo=True).values("id", "nombre").first()
+    if municipio is None:
+        raise ErrorApi("no_encontrado", "No encontramos ese municipio.", 404)
+
+    _, fecha_real = _fechas(request)
+    detalle = servicios.detalle_municipio_datos(municipio_id, fecha_real, perfil_codigo)
+    if detalle is None:
+        raise ErrorApi("sin_datos", "Todavía no hay datos de riesgo para este municipio.", 404)
+
+    texto = audio.texto_para_voz(municipio["nombre"], detalle)
+    clave = f"audio:{municipio_id}:{fecha_real}:{perfil_codigo}"
+    try:
+        contenido = audio.sintetizar(texto, clave)
+    except audio.AudioNoDisponible:
+        raise ErrorApi(
+            "audio_no_disponible", "No pudimos generar el audio ahora. Intenta de nuevo en un momento.", 503
+        ) from None
+    respuesta = HttpResponse(contenido, content_type="audio/mpeg")
+    respuesta["Cache-Control"] = "public, max-age=3600"
+    return respuesta
+
+
+@api_view(["GET"])
+def pronostico_ultimo(request):
+    """CU-03: resumen del ultimo pronostico diario (Lambda -> SageMaker -> S3)."""
+    try:
+        resumen = pronostico.ultimo_pronostico()
+    except pronostico.PronosticoNoDisponible:
+        raise ErrorApi("pronostico_no_disponible", "No pudimos consultar el pronóstico ahora.", 503) from None
+    if resumen is None:
+        raise ErrorApi("sin_datos", "Todavía no hay un pronóstico diario generado.", 404)
+    return Response(resumen)

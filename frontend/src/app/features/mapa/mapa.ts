@@ -29,6 +29,7 @@ import type {
 import { CargandoComponent } from '../../shared/cargando/cargando';
 import { ErrorAvisoComponent } from '../../shared/error/error-aviso';
 import { LeyendaComponent } from '../../shared/leyenda/leyenda';
+import { PronosticoDiarioComponent } from '../../shared/pronostico-diario/pronostico-diario';
 import { SelectorPerfilComponent } from '../../shared/selector-perfil/selector-perfil';
 import { DetalleMunicipioComponent } from '../municipio/detalle-municipio';
 
@@ -63,6 +64,7 @@ function construirEstiloMapa(): StyleSpecification | string {
   imports: [
     FormsModule,
     LeyendaComponent,
+    PronosticoDiarioComponent,
     CargandoComponent,
     ErrorAvisoComponent,
     SelectorPerfilComponent,

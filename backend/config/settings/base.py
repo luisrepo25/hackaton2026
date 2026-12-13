@@ -74,6 +74,9 @@ STATIC_URL = "static/"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AWS_REGION = env("AWS_REGION", default="us-east-1")
+S3_BUCKET = env("S3_BUCKET", default="")
 BEDROCK_MODEL_ID = env("BEDROCK_MODEL_ID", default="us.amazon.nova-lite-v1:0")
 BEDROCK_GUARDRAIL_ID = env("BEDROCK_GUARDRAIL_ID", default="")
 BEDROCK_GUARDRAIL_VERSION = env("BEDROCK_GUARDRAIL_VERSION", default="")
+POLLY_VOICE_ID = env("POLLY_VOICE_ID", default="Lupe")
+POLLY_ENGINE = env("POLLY_ENGINE", default="neural")

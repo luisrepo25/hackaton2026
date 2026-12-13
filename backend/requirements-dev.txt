@@ -1,0 +1,6 @@
+-r requirements.txt
+pytest
+pytest-django
+factory_boy
+moto[bedrockruntime,sns,s3]
+ruff

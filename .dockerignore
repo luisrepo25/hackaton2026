@@ -1,0 +1,12 @@
+# El contexto de construccion del backend es la raiz del repo: se deja fuera todo lo pesado.
+.git
+data
+ml
+frontend
+docs
+pipeline
+**/__pycache__
+**/*.pyc
+**/.venv
+**/node_modules
+.env

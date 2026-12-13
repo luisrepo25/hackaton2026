@@ -1,0 +1,37 @@
+﻿# Secretos y configuracion local (solo se sube .env.example)
+.env
+.env.*
+!.env.example
+*.env.local
+*.pem
+*.key
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+*.sqlite3
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+
+# Editores
+.idea/
+.vscode/
+
+# Datos pesados (solo se versiona data/README.md)
+data/*
+!data/README.md
+
+# Modelos entrenados y artefactos locales
+ml/artefactos/
+
+# Despliegue local
+.elasticbeanstalk/
+*.zip

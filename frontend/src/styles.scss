@@ -1,0 +1,43 @@
+@use '@angular/material' as mat;
+@import 'maplibre-gl/dist/maplibre-gl.css';
+
+html {
+  color-scheme: light;
+  @include mat.theme(
+    (
+      color: (
+        primary: mat.$orange-palette,
+        tertiary: mat.$green-palette,
+      ),
+      typography: system-ui,
+      density: 0,
+    )
+  );
+}
+
+:root {
+  --riesgo-bajo: #2e7d32;
+  --riesgo-moderado: #f9a825;
+  --riesgo-alto: #ef6c00;
+  --riesgo-extremo: #c62828;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  font-family:
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    Roboto,
+    sans-serif;
+  background-color: #faf8f5;
+  color: #2c241d;
+}

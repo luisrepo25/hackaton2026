@@ -1,0 +1,132 @@
+<div class="pagina-mapa" [class.con-detalle]="municipioSeleccionadoId() !== null">
+  <header class="barra-superior">
+    <div class="marca">
+      <span class="logo" aria-hidden="true">🔥</span>
+      <div>
+        <h1>Alerta Chaqueo</h1>
+        <p class="subtitulo">Riesgo diario de incendios · Santa Cruz</p>
+      </div>
+    </div>
+
+    <div class="controles-superiores">
+      <div class="buscador">
+        <label class="sr-only" for="buscar-municipio">Buscar municipio</label>
+        <select
+          id="buscar-municipio"
+          aria-label="Ir a un municipio"
+          [ngModel]="municipioBuscadoId"
+          (ngModelChange)="seleccionarDesdeBuscador($event)"
+        >
+          <option value="">Ir a un municipio...</option>
+          @for (m of municipios(); track m.id) {
+            <option [value]="m.id">{{ m.nombre }} ({{ m.provincia }})</option>
+          }
+        </select>
+      </div>
+
+      @if (!modoReplay()) {
+        <button
+          type="button"
+          class="btn-replay"
+          aria-label="Ver histórico de septiembre 2024"
+          (click)="verSeptiembre2024()"
+        >
+          Ver septiembre 2024
+        </button>
+      } @else {
+        <div class="controles-replay" role="group" aria-label="Controles de replay histórico">
+          <label class="sr-only" for="fecha-replay">Elegir fecha histórica</label>
+          <select
+            id="fecha-replay"
+            aria-label="Fecha del replay"
+            [ngModel]="fechaVisible()"
+            (ngModelChange)="cambiarFechaReplay($event)"
+          >
+            @for (f of fechasDisponibles(); track f) {
+              <option [value]="f">{{ etiquetaFecha(f) }}</option>
+            }
+          </select>
+
+          <button
+            type="button"
+            class="btn-focos"
+            [class.activo]="mostrarFocos()"
+            [attr.aria-pressed]="mostrarFocos()"
+            aria-label="Mostrar u ocultar focos de calor reales"
+            (click)="alternarFocos()"
+          >
+            @if (cargandoFocos()) {
+              Cargando focos...
+            } @else if (mostrarFocos() && focosDatos(); as focos) {
+              Focos reales ({{ focos.total }})
+            } @else {
+              Ver focos reales
+            }
+          </button>
+
+          <button
+            type="button"
+            class="btn-hoy"
+            aria-label="Volver al pronóstico actual"
+            (click)="volverAHoy()"
+          >
+            Volver a hoy
+          </button>
+        </div>
+      }
+    </div>
+
+    <div class="perfil-cabecera">
+      <app-selector-perfil (cambio)="cambiarPerfil($event)" />
+    </div>
+  </header>
+
+  <main class="area-trabajo">
+    <section class="zona-mapa" aria-label="Mapa de riesgo por municipio">
+      <div #mapaContenedor class="mapa-canvas"></div>
+
+      @if (hoverInfo(); as hover) {
+        <div class="tooltip-mapa" aria-hidden="true">
+          <strong>{{ hover.nombre }}</strong> · {{ hover.nivelNombre }} ({{ hover.prob }} %)
+        </div>
+      }
+
+      @if (cargandoMapa()) {
+        <div class="overlay-estado">
+          <app-cargando mensaje="Cargando mapa de riesgo..." />
+        </div>
+      } @else if (errorMapa()) {
+        <div class="overlay-estado">
+          <app-error-aviso
+            [mensaje]="errorMapa()!"
+            (reintentar)="cargarMapa(fechaSeleccionada())"
+          />
+        </div>
+      }
+
+      @if (mapaDatos(); as datos) {
+        <div class="leyenda-flotante">
+          <app-leyenda
+            [fechaReal]="datos.fecha_real"
+            [actualizadoEn]="datos.actualizado_en"
+            [esRespaldo]="datos.es_respaldo"
+          />
+        </div>
+      }
+    </section>
+
+    @if (municipioSeleccionadoId() !== null) {
+      <section class="panel-lateral" aria-label="Panel de municipio seleccionado">
+        <app-detalle-municipio
+          [detalle]="detalleDatos()"
+          [cargando]="cargandoDetalle()"
+          [error]="errorDetalle()"
+          [perfil]="perfilStore.perfil()"
+          (cerrar)="cerrarDetalle()"
+          (reintentar)="recargarDetalle()"
+          (perfilCambia)="cambiarPerfil($event)"
+        />
+      </section>
+    }
+  </main>
+</div>

@@ -1,0 +1,42 @@
+﻿name: alerta-chaqueo
+services:
+  db:
+    image: postgis/postgis:16-3.4
+    container_name: alerta_chaqueo_db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: alerta_chaqueo
+    ports:
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - alerta_chaqueo_pgdata:/var/lib/postgresql/data
+    mem_limit: 768m
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d alerta_chaqueo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  web:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    container_name: alerta_chaqueo_web
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DJANGO_SETTINGS_MODULE: config.settings.local
+      DATABASE_URL: postgis://postgres:${POSTGRES_PASSWORD:-postgres}@db:5432/alerta_chaqueo
+    ports:
+      - "127.0.0.1:8000:8000"
+    mem_limit: 512m
+    profiles: ["backend"]
+volumes:
+  alerta_chaqueo_pgdata:
+
+
+
+
+

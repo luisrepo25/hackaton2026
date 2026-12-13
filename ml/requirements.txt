@@ -1,0 +1,8 @@
+pandas
+pyarrow
+requests
+psycopg[binary]
+xgboost
+scikit-learn
+shap
+boto3

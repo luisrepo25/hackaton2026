@@ -203,3 +203,23 @@ def test_copiloto_sin_datos(api):
     alfa, _, _ = datos.crear_base()
     r = api.post("/api/copiloto", {"municipio_id": alfa, "pregunta": "¿Cómo está el riesgo?"}, format="json")
     assert r.status_code == 404 and r.json()["error"]["codigo"] == "sin_datos"
+
+
+def test_respaldo_cambia_segun_la_pregunta():
+    from apps.copiloto.servicio import texto_respaldo
+
+    detalle = {
+        "riesgo": {"nivel_nombre": "Alto", "probabilidad": 0.8, "tipo_riesgo": "propagacion"},
+        "recomendacion": {"titular": "No quemes hoy", "acciones": ["Llama a la brigada"]},
+        "factores": [{"texto": "89 focos cerca hoy"}],
+        "clima": {"temp_max_c": 35, "humedad_min_pct": 20, "viento_max_kmh": 30, "precipitacion_mm": 0},
+    }
+    muni = {"nombre": "San Ignacio"}
+    quemar = texto_respaldo(muni, "2024-09-15", detalle, "¿Puedo quemar mañana?")
+    clima = texto_respaldo(muni, "2024-09-15", detalle, "¿Hará viento o lluvia?")
+    causas = texto_respaldo(muni, "2024-09-15", detalle, "¿Por qué está alto?")
+    assert "No quemes hoy" in quemar
+    assert "35 C" in clima and "No quemes hoy" not in clima
+    assert "89 focos cerca hoy" in causas
+    assert len({quemar, clima, causas}) == 3
+    assert all("2024-09-15" in t and "ABT" in t for t in (quemar, clima, causas))

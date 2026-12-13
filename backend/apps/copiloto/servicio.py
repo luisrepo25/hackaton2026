@@ -2,7 +2,9 @@
 
 import hashlib
 import json
+import logging
 import time
+import unicodedata
 
 import boto3
 from botocore.config import Config
@@ -11,6 +13,8 @@ from django.db import connection
 
 from apps.copiloto.models import ConsultaCopiloto
 from apps.copiloto.prompts import SYSTEM_PROMPT, construir_prompt_usuario
+
+logger = logging.getLogger(__name__)
 
 LIMITE_CONSULTAS_HORA = 20
 TIMEOUT_SEGUNDOS = 10
@@ -43,20 +47,56 @@ def _evento_sse(nombre: str, datos: dict) -> str:
     return f"event: {nombre}\ndata: {json.dumps(datos, ensure_ascii=False)}\n\n"
 
 
-def texto_respaldo(municipio: dict, fecha_real: str, detalle: dict) -> str:
-    """Respuesta determinista basada solo en la BD cuando Bedrock falla o excede el timeout."""
+_TEMAS = (
+    ("clima", ("clima", "lluvia", "llover", "temperatura", "calor", "viento", "humedad")),
+    ("causas", ("por que", "porque", "factor", "causa", "razon", "pesa", "motivo")),
+    ("humo", ("humo", "ventana", "nino", "mayor", "salud", "respir", "aire")),
+    ("prioridad", ("prioridad", "propag", "extend", "rapid", "brigada", "urgente")),
+)
+
+
+def _tema(pregunta: str) -> str:
+    """Clasifica la pregunta por palabras clave (sin tildes) para que el respaldo no sea siempre igual."""
+    limpia = unicodedata.normalize("NFD", pregunta.lower())
+    limpia = "".join(c for c in limpia if unicodedata.category(c) != "Mn")
+    for tema, claves in _TEMAS:
+        if any(c in limpia for c in claves):
+            return tema
+    return "accion"
+
+
+def texto_respaldo(municipio: dict, fecha_real: str, detalle: dict, pregunta: str = "") -> str:
+    """Respuesta determinista basada solo en la BD cuando Bedrock falla o excede el timeout.
+
+    Elige qué dato de la BD resaltar según el tema de la pregunta.
+    """
     riesgo = detalle["riesgo"]
     rec = detalle["recomendacion"]
-    if rec:
-        acciones = " ".join(f"- {a}." for a in rec["acciones"])
-        base = f"{rec['titular']}. {acciones}".strip()
+    nivel = riesgo["nivel_nombre"].lower()
+    porcentaje = round(riesgo["probabilidad"] * 100)
+    factores = ", ".join(f["texto"] for f in detalle["factores"])
+    clima = detalle["clima"]
+    acciones = " ".join(f"- {a}." for a in rec["acciones"]) if rec else ""
+    accion = f"{rec['titular']}. {acciones}".strip() if rec else f"Riesgo {nivel} en {municipio['nombre']}."
+
+    tema = _tema(pregunta)
+    if tema == "clima" and clima:
+        base = (
+            f"Temperatura máxima de {clima['temp_max_c']} C, humedad mínima de {clima['humedad_min_pct']} %, "
+            f"viento de hasta {clima['viento_max_kmh']} km/h y lluvia de {clima['precipitacion_mm']} mm."
+        )
+    elif tema == "causas" and factores:
+        base = f"El riesgo es {nivel} ({porcentaje} %) por estas razones: {factores}."
+    elif tema == "prioridad":
+        tipo = "propagación de fuego que ya existe" if riesgo["tipo_riesgo"] == "propagacion" else "inicio de fuego nuevo"
+        base = f"Riesgo {nivel} ({porcentaje} %), de {tipo}. {factores + '.' if factores else ''} {accion}"
+    elif tema == "humo":
+        base = f"Riesgo {nivel}. Para cuidarte del humo: {acciones or accion}"
     else:
-        factores = ", ".join(f["texto"] for f in detalle["factores"])
-        sufijo = f" Factores: {factores}." if factores else ""
-        base = f"Riesgo {riesgo['nivel_nombre'].lower()} en {municipio['nombre']}.{sufijo}"
+        base = accion
     return (
-        f"Según los datos del {fecha_real} para {municipio['nombre']} (riesgo {riesgo['nivel_nombre'].lower()}): "
-        f"{base} Recuerda no quemar sin autorización de la ABT."
+        f"Según los datos del {fecha_real} para {municipio['nombre']} (riesgo {nivel}): "
+        f"{' '.join(base.split())} Recuerda no quemar sin autorización de la ABT."
     )
 
 
@@ -130,10 +170,11 @@ def stream_copiloto(
         elif not fragmentos:
             raise RuntimeError("Respuesta vacia de Bedrock")
     except Exception:
+        logger.exception("Bedrock falló; se responde con el respaldo")
         origen = "respaldo"
         modelo_usado = None
         if not fragmentos:
-            respaldo = texto_respaldo(municipio, fecha_iso, detalle)
+            respaldo = texto_respaldo(municipio, fecha_iso, detalle, pregunta)
             fragmentos.append(respaldo)
             yield _evento_sse("delta", {"texto": respaldo})
 
